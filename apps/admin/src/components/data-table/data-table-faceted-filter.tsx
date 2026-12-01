@@ -1,4 +1,4 @@
-import { Check, PlusCircle, XCircle } from "lucide-react";
+import { Check, PlusCircle } from "lucide-react";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { DataTableFilterClear, DataTableFilterClearSlot } from "./data-table-filter-clear";
 import type { Column, RowData } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/lib/data-table";
 import type { Option } from "@/types/data-table";
@@ -71,59 +72,40 @@ export function DataTableFacetedFilter<TData extends RowData, TValue>({
     [column, multiple, selectedValues]
   );
 
-  const onReset = React.useCallback(
-    (event?: React.MouseEvent) => {
-      event?.stopPropagation();
-      column?.setFilterValue(undefined);
-    },
-    [column]
-  );
+  const onReset = React.useCallback(() => column?.setFilterValue(undefined), [column]);
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button className="border-dashed" size="sm" variant="outline" />}>
-        {selectedValues?.size > 0 ? (
-          // biome-ignore lint/a11y/useSemanticElements: rendered inside the trigger button, so a nested <button> would be invalid
-          <div
-            aria-label={`Clear ${title} filter`}
-            className="rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            onClick={onReset}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") onReset();
-            }}
-            role="button"
-            tabIndex={0}
-          >
-            <XCircle />
-          </div>
-        ) : (
-          <PlusCircle />
-        )}
-        {title}
-        {selectedValues?.size > 0 && (
-          <>
-            <Separator className="mx-0.5 data-[orientation=vertical]:h-4" orientation="vertical" />
-            <Badge className="rounded-sm px-1 font-normal lg:hidden" variant="secondary">
-              {selectedValues.size}
-            </Badge>
-            <div className="hidden items-center gap-1 lg:flex">
-              {selectedValues.size > 2 ? (
-                <Badge className="rounded-sm px-1 font-normal" variant="secondary">
-                  {selectedValues.size} selected
-                </Badge>
-              ) : (
-                displayOptions
-                  .filter((option) => selectedValues.has(option.value))
-                  .map((option) => (
-                    <Badge className="rounded-sm px-1 font-normal" key={option.value} variant="secondary">
-                      {option.label}
-                    </Badge>
-                  ))
-              )}
-            </div>
-          </>
-        )}
-      </PopoverTrigger>
+      <div className="relative inline-flex">
+        {selectedValues?.size > 0 && <DataTableFilterClear onClear={onReset} title={title} />}
+        <PopoverTrigger render={<Button className="border-dashed" size="sm" variant="outline" />}>
+          {selectedValues?.size > 0 ? <DataTableFilterClearSlot /> : <PlusCircle />}
+          {title}
+          {selectedValues?.size > 0 && (
+            <>
+              <Separator className="mx-0.5 data-[orientation=vertical]:h-4" orientation="vertical" />
+              <Badge className="rounded-sm px-1 font-normal lg:hidden" variant="secondary">
+                {selectedValues.size}
+              </Badge>
+              <div className="hidden items-center gap-1 lg:flex">
+                {selectedValues.size > 2 ? (
+                  <Badge className="rounded-sm px-1 font-normal" variant="secondary">
+                    {selectedValues.size} selected
+                  </Badge>
+                ) : (
+                  displayOptions
+                    .filter((option) => selectedValues.has(option.value))
+                    .map((option) => (
+                      <Badge className="rounded-sm px-1 font-normal" key={option.value} variant="secondary">
+                        {option.label}
+                      </Badge>
+                    ))
+                )}
+              </div>
+            </>
+          )}
+        </PopoverTrigger>
+      </div>
       <PopoverContent align="start" className="w-50 p-0">
         <Command>
           <CommandInput onValueChange={onSearchChange} placeholder={title} value={searchValue} />
