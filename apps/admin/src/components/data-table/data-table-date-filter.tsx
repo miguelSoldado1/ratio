@@ -1,10 +1,11 @@
-import { CalendarIcon, XCircle } from "lucide-react";
+import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { formatDate, toUTCMidnight } from "@/lib/format";
+import { DataTableFilterClear, DataTableFilterClearSlot } from "./data-table-filter-clear";
 import type { Column, RowData } from "@tanstack/react-table";
 import type { DateRange } from "react-day-picker";
 import type { DataTableFeatures } from "@/lib/data-table";
@@ -87,13 +88,7 @@ export function DataTableDateFilter<TData extends RowData>({
     [column, multiple]
   );
 
-  const onReset = React.useCallback(
-    (event: React.SyntheticEvent) => {
-      event.stopPropagation();
-      column.setFilterValue(undefined);
-    },
-    [column]
-  );
+  const onReset = React.useCallback(() => column.setFilterValue(undefined), [column]);
 
   const hasValue = React.useMemo(() => {
     if (multiple) {
@@ -157,26 +152,13 @@ export function DataTableDateFilter<TData extends RowData>({
 
   return (
     <Popover>
-      <PopoverTrigger render={<Button className="border-dashed" size="sm" variant="outline" />}>
-        {hasValue ? (
-          // biome-ignore lint/a11y/useSemanticElements: rendered inside the trigger button, so a nested <button> would be invalid
-          <div
-            aria-label={`Clear ${title} filter`}
-            className="rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            onClick={onReset}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") onReset(event);
-            }}
-            role="button"
-            tabIndex={0}
-          >
-            <XCircle />
-          </div>
-        ) : (
-          <CalendarIcon />
-        )}
-        {label}
-      </PopoverTrigger>
+      <div className="relative inline-flex">
+        {hasValue && <DataTableFilterClear onClear={onReset} title={title} />}
+        <PopoverTrigger render={<Button className="border-dashed" size="sm" variant="outline" />}>
+          {hasValue ? <DataTableFilterClearSlot /> : <CalendarIcon />}
+          {label}
+        </PopoverTrigger>
+      </div>
       <PopoverContent align="start" className="w-auto p-0">
         {multiple ? (
           <Calendar
