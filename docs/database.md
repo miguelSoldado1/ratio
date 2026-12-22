@@ -92,7 +92,7 @@ database password. See Cloudflare's
 
 Do not introduce a module-scoped Worker DB singleton. `packages/database/src/index.ts` exposes a database accessor factory: local development can reuse a singleton client inside the accessor, while every Cloudflare Worker request creates a request-scoped `pg` pool and Drizzle client from that app's `HYPERDRIVE` binding. Hyperdrive owns the underlying origin pool and Worker invocation cleanup, so server functions should not carry explicit `client.end()` boilerplate.
 
-Use `pg` with Drizzle, not postgres.js. Drizzle's postgres.js adapter runs normal queries with `prepare: false`, which Hyperdrive [doesn't reliably support](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-drivers-and-libraries/postgres-js/). Keep the error listeners on both the pool and its clients: without them, a connection lost while idle or mid-transaction is an uncaught exception. Only `scripts/seed.mjs` still uses postgres.js, because it runs in Node and never goes through Hyperdrive.
+Use `pg` with Drizzle, not postgres.js. Drizzle's postgres.js adapter runs normal queries with `prepare: false`, which Hyperdrive [doesn't reliably support](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-drivers-and-libraries/postgres-js/). Keep the error listeners on both the pool and its clients: without them, a connection lost while idle or mid-transaction is an uncaught exception.
 
 The admin app performs protected, request-driven product and aggregate queries for its overview, users, and reviews
 surfaces. Better Auth also performs the session, user, account, and OAuth reads/writes necessary to authenticate and
