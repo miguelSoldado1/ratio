@@ -33,7 +33,7 @@ describe("review reply migration", () => {
           order by type::text
         `);
 
-        expect(existingNotifications).toEqual([
+        expect(existingNotifications.rows).toEqual([
           { replyId: null, type: "review_liked" },
           { replyId: null, type: "user_followed" },
         ]);
@@ -59,7 +59,11 @@ describe("review reply migration", () => {
           order by type::text
         `);
 
-        expect(notificationTypes.map((row) => row.type)).toEqual(["review_liked", "review_replied", "user_followed"]);
+        expect(notificationTypes.rows.map((row) => row.type)).toEqual([
+          "review_liked",
+          "review_replied",
+          "user_followed",
+        ]);
       } finally {
         await tx.execute(sql.raw("set local search_path to public"));
         await tx.execute(sql.raw(`drop schema if exists "${schemaName}" cascade`));

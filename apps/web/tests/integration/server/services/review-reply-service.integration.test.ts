@@ -9,8 +9,8 @@ import {
   createTestUser,
 } from "@test/fixtures";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/lib/db/schema";
 import { notifications, reviewReplies, reviewReplyLikes, reviews, user } from "@/lib/db/schema";
@@ -305,7 +305,7 @@ describe("createReviewReplyService", () => {
     const secondActor = await createTestUser(testDb);
     const review = await createTestReview(testDb, { userId: reviewAuthor.id });
     await createTestReviewReply(testDb, { reviewId: review.id, userId: existingParticipant.id });
-    const concurrentClient = postgres(databaseUrl, { max: 4, prepare: false });
+    const concurrentClient = new Pool({ connectionString: databaseUrl, max: 4 });
     const concurrentDb = drizzle({ client: concurrentClient, schema });
 
     try {
