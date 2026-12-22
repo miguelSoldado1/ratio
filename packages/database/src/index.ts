@@ -1,5 +1,5 @@
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import * as schema from "./schema";
 
 interface HyperdriveBinding {
@@ -12,8 +12,6 @@ interface DatabaseAccessorOptions {
   isCloudflareRuntime: () => boolean;
 }
 
-type PostgresClient = ReturnType<typeof postgres>;
-
 export function createDatabaseAccessor(options: DatabaseAccessorOptions) {
   let localDb: Db | undefined;
 
@@ -25,7 +23,7 @@ export function createDatabaseAccessor(options: DatabaseAccessorOptions) {
         throw new Error("HYPERDRIVE binding is required for Cloudflare Worker database access");
       }
 
-      return createDrizzleClient(postgres(hyperdrive.connectionString, { fetch_types: false, max: 1, prepare: true }));
+      return createDrizzleClient(hyperdrive.connectionString);
     }
 
     const databaseUrl = options.getDatabaseUrl();
@@ -34,13 +32,18 @@ export function createDatabaseAccessor(options: DatabaseAccessorOptions) {
       throw new Error("DATABASE_URL is required for local database access");
     }
 
-    localDb ??= createDrizzleClient(postgres(databaseUrl, { max: 1, prepare: false }));
+    localDb ??= createDrizzleClient(databaseUrl);
     return localDb;
   };
 }
 
-function createDrizzleClient(client: PostgresClient) {
-  return drizzle({ client, schema });
+function createDrizzleClient(connectionString: string) {
+  const pool = new Pool({ connectionString, max: 1 });
+  pool.on("connect", (client) => {
+    client.on("error", (error) => console.error("Database connection failed", error));
+  });
+  pool.on("error", () => undefined);
+  return drizzle({ client: pool, schema });
 }
 
 export type Db = ReturnType<typeof createDrizzleClient>;

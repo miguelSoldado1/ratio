@@ -8,8 +8,8 @@ import {
   createTestUser,
 } from "@test/fixtures";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/lib/db/schema";
 import { albums, listItems, lists, user } from "@/lib/db/schema";
@@ -893,7 +893,7 @@ describe("list item mutations", () => {
     const list = await createTestList(testDb, { userId: owner.id });
     const firstAlbum = await createTestAlbum(testDb);
     const secondAlbum = await createTestAlbum(testDb);
-    const concurrentClient = postgres(databaseUrl, { max: 2, prepare: false });
+    const concurrentClient = new Pool({ connectionString: databaseUrl, max: 2 });
     const concurrentDb = drizzle({ client: concurrentClient, schema });
     const context = createAuthenticatedContext(concurrentDb, owner);
 
@@ -937,7 +937,7 @@ describe("list item mutations", () => {
       }))
     );
 
-    const concurrentClient = postgres(databaseUrl, { max: 2, prepare: false });
+    const concurrentClient = new Pool({ connectionString: databaseUrl, max: 2 });
     const concurrentDb = drizzle({ client: concurrentClient, schema });
     const context = createAuthenticatedContext(concurrentDb, owner);
 

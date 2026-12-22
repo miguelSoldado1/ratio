@@ -40,6 +40,9 @@ pooler URL there (`postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432`). The
 is IPv6-only and GitHub runners can't reach it. drizzle-kit hides connection errors, so a run that fails right after
 "applying migrations..." almost always means a bad URL.
 
+drizzle-kit connects with `pg`, which treats a plain `sslmode=require` as full certificate verification and rejects
+Supabase's certificate. To encrypt the connection, end the secret with `?uselibpqcompat=true&sslmode=require`.
+
 Cloudflare deploys on the same push and nothing orders the two, so new code can go live a few seconds before its
 migration lands. That's fine when the new code doesn't read the new column or table yet. When it does, those reads
 fail until the migration lands, usually under a minute. To avoid that window, land the migration on the branch in its
@@ -87,7 +90,9 @@ existing connection pool. New connections use the new credentials, so update Hyp
 database password. See Cloudflare's
 [credential-rotation guide](https://developers.cloudflare.com/hyperdrive/configuration/rotate-credentials/).
 
-Do not introduce a module-scoped Worker DB singleton. `packages/database/src/index.ts` exposes a database accessor factory: local development can reuse a singleton client inside the accessor, while every Cloudflare Worker request creates a request-scoped `postgres`/Drizzle client from that app's `HYPERDRIVE` binding. Hyperdrive owns the underlying origin pool and Worker invocation cleanup, so server functions should not carry explicit `client.end()` boilerplate.
+Do not introduce a module-scoped Worker DB singleton. `packages/database/src/index.ts` exposes a database accessor factory: local development can reuse a singleton client inside the accessor, while every Cloudflare Worker request creates a request-scoped `pg` pool and Drizzle client from that app's `HYPERDRIVE` binding. Hyperdrive owns the underlying origin pool and Worker invocation cleanup, so server functions should not carry explicit `client.end()` boilerplate.
+
+Use `pg` with Drizzle, not postgres.js. Drizzle's postgres.js adapter runs normal queries with `prepare: false`, which Hyperdrive [doesn't reliably support](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-drivers-and-libraries/postgres-js/). Keep the error listeners on both the pool and its clients: without them, a connection lost while idle or mid-transaction is an uncaught exception.
 
 The admin app performs protected, request-driven product and aggregate queries for its overview, users, and reviews
 surfaces. Better Auth also performs the session, user, account, and OAuth reads/writes necessary to authenticate and

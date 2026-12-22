@@ -1,14 +1,13 @@
 import { config } from "dotenv";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Pool } from "pg";
 import * as schema from "@/lib/db/schema";
 
 config({ path: "../../.env", quiet: true });
 
 const unsafeDatabaseNames = new Set(["postgres", "ratio", "template0", "template1"]);
-const expectedMigrationNoticeCodes = new Set(["42P06", "42P07"]);
 
 const testTables = [
   '"notification"',
@@ -28,14 +27,7 @@ const testTables = [
 ];
 
 const testDatabaseUrl = getSafeTestDatabaseUrl();
-const testClient = postgres(testDatabaseUrl, {
-  max: 1,
-  onnotice(notice) {
-    if (expectedMigrationNoticeCodes.has(notice.code)) return;
-    console.log(notice);
-  },
-  prepare: false,
-});
+const testClient = new Pool({ connectionString: testDatabaseUrl, max: 1 });
 
 export const testDb = drizzle({ client: testClient, schema });
 

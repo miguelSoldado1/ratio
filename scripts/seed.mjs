@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { config } from "dotenv";
-import postgres from "postgres";
+import pg from "pg";
 
 config({ path: ".env" });
 
@@ -349,12 +349,19 @@ const listRowStatesTemplate = {
 
 const options = getOptions();
 const databaseUrl = requireEnv("DATABASE_URL");
-const db = postgres(databaseUrl, { max: 1, prepare: false });
+pg.defaults.parseInputDatesAsUTC = true;
+const db = new pg.Client({ connectionString: databaseUrl });
 
 try {
   await seedDatabase();
 } finally {
-  await db.end({ timeout: 1 }).catch(() => undefined);
+  await db.end().catch(() => undefined);
+}
+
+async function sql(strings, ...values) {
+  const text = strings.reduce((query, part, index) => `${query}$${index}${part}`);
+  const { rows } = await db.query(text, values);
+  return rows;
 }
 
 async function seedDatabase() {
@@ -364,6 +371,7 @@ async function seedDatabase() {
     throw new Error("Refusing to run the local seed while NODE_ENV=production.");
   }
 
+  await db.connect();
   const targetUser = await getTargetUser(options.userId);
   const seedUsers = buildSeedUsers();
   validateSeedUserConflicts(targetUser, seedUsers);
@@ -376,41 +384,35 @@ async function seedDatabase() {
     return;
   }
 
-  const summary = await db.begin(async (transaction) => {
-    await resetDatabase(transaction, targetUser.id);
+  await sql`begin`;
 
-    await insertUsers(transaction, seedUsers);
-    await insertAlbums(transaction);
-    await insertLists(transaction, fixture.lists);
-    await insertListItems(transaction, fixture.listItems);
-    await insertReviews(transaction, fixture.reviews);
-    await insertLikes(transaction, fixture.reviewLikes);
-    await insertFollows(transaction, fixture.follows);
-    await insertReplies(transaction, fixture.replies);
-    await insertReplyLikes(transaction, fixture.replyLikes);
-    await insertNotifications(transaction, fixture.notifications);
+  try {
+    await resetDatabase(targetUser.id);
 
-    return {
-      albums: albums.length,
-      follows: fixture.follows.length,
-      likes: fixture.reviewLikes.length,
-      listItems: fixture.listItems.length,
-      lists: fixture.lists.length,
-      notifications: fixture.notifications.length,
-      replies: fixture.replies.length,
-      replyLikes: fixture.replyLikes.length,
-      reviews: fixture.reviews.length,
-      users: seedUsers.length,
-    };
-  });
+    await insertUsers(seedUsers);
+    await insertAlbums();
+    await insertLists(fixture.lists);
+    await insertListItems(fixture.listItems);
+    await insertReviews(fixture.reviews);
+    await insertLikes(fixture.reviewLikes);
+    await insertFollows(fixture.follows);
+    await insertReplies(fixture.replies);
+    await insertReplyLikes(fixture.replyLikes);
+    await insertNotifications(fixture.notifications);
+
+    await sql`commit`;
+  } catch (error) {
+    await sql`rollback`.catch(() => undefined);
+    throw error;
+  }
 
   console.log(
-    `Done. Reset the database and seeded ${summary.users} users, ${summary.albums} albums, ${summary.lists} lists with ${summary.listItems} list items, ${summary.reviews} reviews, ${summary.likes} review likes, ${summary.replies} replies, ${summary.replyLikes} reply likes, ${summary.follows} follows, and ${summary.notifications} unread notifications.`
+    `Done. Reset the database and seeded ${seedUsers.length} users, ${albums.length} albums, ${fixture.lists.length} lists with ${fixture.listItems.length} list items, ${fixture.reviews.length} reviews, ${fixture.reviewLikes.length} review likes, ${fixture.replies.length} replies, ${fixture.replyLikes.length} reply likes, ${fixture.follows.length} follows, and ${fixture.notifications.length} unread notifications.`
   );
 }
 
 async function getTargetUser(userId) {
-  const [targetUser] = await db`
+  const [targetUser] = await sql`
     select id, name, username, display_username, image, avatar_object_key, banned
     from "user"
     where id = ${userId}
@@ -795,26 +797,26 @@ function buildNotifications({ follows, replies, replyLikes, reviewLikes, seedUse
   return notifications;
 }
 
-async function resetDatabase(transaction, targetUserId) {
-  await transaction`delete from notification`;
-  await transaction`delete from profile_pinned_review`;
-  await transaction`delete from review_reply_like`;
-  await transaction`delete from review_reply`;
-  await transaction`delete from review_like`;
-  await transaction`delete from user_follow`;
-  await transaction`delete from list_item`;
-  await transaction`delete from "list"`;
-  await transaction`delete from review`;
-  await transaction`delete from album`;
-  await transaction`delete from verification`;
-  await transaction`delete from session where user_id <> ${targetUserId}`;
-  await transaction`delete from account where user_id <> ${targetUserId}`;
-  await transaction`delete from "user" where id <> ${targetUserId}`;
+async function resetDatabase(targetUserId) {
+  await sql`delete from notification`;
+  await sql`delete from profile_pinned_review`;
+  await sql`delete from review_reply_like`;
+  await sql`delete from review_reply`;
+  await sql`delete from review_like`;
+  await sql`delete from user_follow`;
+  await sql`delete from list_item`;
+  await sql`delete from "list"`;
+  await sql`delete from review`;
+  await sql`delete from album`;
+  await sql`delete from verification`;
+  await sql`delete from session where user_id <> ${targetUserId}`;
+  await sql`delete from account where user_id <> ${targetUserId}`;
+  await sql`delete from "user" where id <> ${targetUserId}`;
 }
 
-async function insertUsers(transaction, seedUsers) {
+async function insertUsers(seedUsers) {
   for (const seedUser of seedUsers) {
-    await transaction`
+    await sql`
       insert into "user" (id, name, email, email_verified, username, display_username, updated_at)
       values (
         ${seedUser.id},
@@ -829,81 +831,81 @@ async function insertUsers(transaction, seedUsers) {
   }
 }
 
-async function insertAlbums(transaction) {
+async function insertAlbums() {
   for (const album of albums) {
-    await transaction`
+    await sql`
       insert into album (id, title, artist_names, cover_url, release_date, total_tracks, updated_at)
       values (${album.id}, ${album.title}, ${album.artistNames}, ${album.coverUrl}, ${album.releaseDate}, ${album.totalTracks}, now())
     `;
   }
 }
 
-async function insertLists(transaction, lists) {
+async function insertLists(lists) {
   for (const list of lists) {
-    await transaction`
+    await sql`
       insert into "list" (id, user_id, title, description, is_ranked, created_at, updated_at)
       values (${list.id}, ${list.authorId}, ${list.title}, ${list.description}, ${list.isRanked}, ${list.createdAt}, ${list.updatedAt})
     `;
   }
 }
 
-async function insertListItems(transaction, listItems) {
+async function insertListItems(listItems) {
   for (const item of listItems) {
-    await transaction`
+    await sql`
       insert into list_item (list_id, album_id, position, created_at)
       values (${item.listId}, ${item.albumId}, ${item.position}, ${item.createdAt})
     `;
   }
 }
 
-async function insertReviews(transaction, reviews) {
+async function insertReviews(reviews) {
   for (const review of reviews) {
-    await transaction`
+    await sql`
       insert into review (id, user_id, album_id, rating, body, created_at, updated_at)
       values (${review.id}, ${review.authorId}, ${review.albumId}, ${review.rating}, ${review.body}, ${review.createdAt}, ${review.createdAt})
     `;
   }
 }
 
-async function insertLikes(transaction, likes) {
+async function insertLikes(likes) {
   for (const like of likes) {
-    await transaction`
+    await sql`
       insert into review_like (review_id, user_id, created_at)
       values (${like.reviewId}, ${like.userId}, ${like.createdAt})
     `;
   }
 }
 
-async function insertFollows(transaction, follows) {
+async function insertFollows(follows) {
   for (const follow of follows) {
-    await transaction`
+    await sql`
       insert into user_follow (follower_id, following_id, created_at)
       values (${follow.followerId}, ${follow.followingId}, ${follow.createdAt})
     `;
   }
 }
 
-async function insertReplies(transaction, replies) {
+async function insertReplies(replies) {
   for (const reply of replies) {
-    await transaction`
+    await sql`
       insert into review_reply (id, review_id, user_id, body, created_at)
       values (${reply.id}, ${reply.reviewId}, ${reply.userId}, ${reply.body}, ${reply.createdAt})
     `;
   }
 }
 
-async function insertReplyLikes(transaction, replyLikes) {
+async function insertReplyLikes(replyLikes) {
   for (const like of replyLikes) {
-    await transaction`
+    await sql`
       insert into review_reply_like (reply_id, user_id, created_at)
       values (${like.replyId}, ${like.userId}, ${like.createdAt})
     `;
   }
 }
 
-async function insertNotifications(transaction, notifications) {
+async function insertNotifications(notifications) {
   for (const notification of notifications) {
-    await transaction`
+    await sql`
       insert into notification (recipient_user_id, actor_user_id, type, review_id, reply_id, created_at, seen_at)
       values (
         ${notification.recipientUserId},
